@@ -46,13 +46,17 @@ android {
     ndkVersion = "27.2.12479018"
     defaultConfig {
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                arguments += "-DCMAKE_BUILD_TYPE=Release"
+                cppFlags += "-O3"
+            }
+        }
     }
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
-            arguments("-DCMAKE_BUILD_TYPE=Release")
-            cppFlags("-O3")
         }
     }
     buildFeatures { compose = true }
