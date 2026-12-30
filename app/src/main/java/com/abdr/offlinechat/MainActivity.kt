@@ -68,11 +68,19 @@ private val MyBubble = Color(0xFF111111)
 private val TheirBubble = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
+    companion object { var openChatId by mutableStateOf<Long?>(null) }
+    override fun onStart() { super.onStart(); AppState.foreground = true }
+    override fun onStop() { AppState.foreground = false; super.onStop() }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openChatId = intent.getLongExtra("open_chat_id", -1L).takeIf { it > 0 }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Prefs.notifications(this)) try {
-            ContextCompat.startForegroundService(this, Intent(this, KeepAliveService::class.java))
-        } catch (_: Throwable) {}
+        // لا إشعار ثابت: الخدمة تظهر فقط أثناء التحميل أو التوليد
+        openChatId = intent?.getLongExtra("open_chat_id", -1L)?.takeIf { it > 0 }
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -94,9 +102,14 @@ private enum class Screen { CHATS, CHAT, DOWNLOADS, SETTINGS }
 private fun App() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var screen by remember { mutableStateOf(Screen.CHATS) }
+    var screen by remember {
+        mutableStateOf(if (MainActivity.openChatId != null) Screen.CHAT else Screen.CHATS)
+    }
     val chats = remember { mutableStateListOf<Chat>().apply { addAll(Store.load(context)) } }
-    var currentId by remember { mutableStateOf<Long?>(null) }
+    var currentId by remember { mutableStateOf(MainActivity.openChatId) }
+    LaunchedEffect(MainActivity.openChatId) {
+        MainActivity.openChatId?.let { currentId = it; screen = Screen.CHAT }
+    }
     var showExit by remember { mutableStateOf(false) }
     val brain = remember { Brain(context.applicationContext) }
 
@@ -126,7 +139,7 @@ private fun App() {
         AlertDialog(
             onDismissRequest = { showExit = false },
             title = { Text("الخروج؟") },
-            text = { Text("التطبيق يبقى يخدم في الخلفية والنموذج جاهز. تحب تخرج من الواجهة؟") },
+            text = { Text("إذا كان تحميل ولا رد يخدم، يكمل في الخلفية ويوصلك إشعار. تحب تخرج من الواجهة؟") },
             confirmButton = {
                 TextButton(onClick = {
                     showExit = false

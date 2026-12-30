@@ -81,6 +81,7 @@ object DownloadManager {
     val states: StateFlow<Map<String, DownloadState>> = _states
     @Volatile private var pauseFlags = mutableSetOf<String>()
 
+    @Volatile private var lastNotif = 0L
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -117,6 +118,19 @@ object DownloadManager {
     }
 
     suspend fun download(context: Context, m: ModelInfo) = withContext(Dispatchers.IO) {
+        KeepAliveService.begin(context, "تحميل ${m.nameAr}", "يبدا التحميل...", 0)
+        try {
+        downloadInner(context, m)
+        } finally {
+            KeepAliveService.end(context)
+            if (isComplete(context, m) && !AppState.foreground &&
+                Prefs.notifications(context)) {
+                KeepAliveService.notifyDownloadDone(context, m.nameAr)
+            }
+        }
+    }
+
+    private suspend fun downloadInner(context: Context, m: ModelInfo) {
         pauseFlags.remove(m.id)
         val dest = fileFor(context, m)
         dest.parentFile?.mkdirs()
@@ -140,13 +154,23 @@ object DownloadManager {
                             while (true) {
                                 if (pauseFlags.contains(m.id)) {
                                     update(m.id, DownloadState(done, m.expectedBytes, false))
-                                    return@withContext
+                                    return
                                 }
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 out.write(buf, 0, n)
                                 done += n
                                 update(m.id, DownloadState(done, m.expectedBytes, true))
+                                val now = System.currentTimeMillis()
+                                if (now - lastNotif > 1000) {
+                                    lastNotif = now
+                                    val pct = if (m.expectedBytes > 0)
+                                        (done * 100 / m.expectedBytes).toInt() else 0
+                                    KeepAliveService.update(
+                                        context, "تحميل ${m.nameAr}",
+                                        "$pct% — ${done / 1048576} / ${m.expectedBytes / 1048576} MB",
+                                        pct)
+                                }
                             }
                         }
                     }
@@ -161,7 +185,7 @@ object DownloadManager {
                     update(m.id, DownloadState(
                         if (dest.exists()) dest.length() else 0, m.expectedBytes, false,
                         error = e.message ?: e.javaClass.simpleName))
-                    return@withContext
+                    return
                 }
                 Thread.sleep(2000L * attempt)
             }

@@ -385,18 +385,13 @@ fun SettingsScreen(
                 fontScale, 0.8f..1.5f, "%.0f%%".format(fontScale * 100)
             ) { fontScale = it; Prefs.setFontScale(context, it) }
             SwitchRow(
-                tr(context, "الإشعارات والخدمة الخلفية", "Notifications & background service"),
+                tr(context, "إشعارات الردود", "Reply notifications"),
                 tr(context,
-                    "إشعار ثابت يمنع الإغلاق التلقائي ويخلي النموذج جاهزاً.",
-                    "Persistent notification prevents auto-close."),
+                    "كي يكمل الرد وانت برا التطبيق يوصلك إشعار. إشعار التحميل والتوليد يظهر غير وقت الخدمة ويختفي بعدها.",
+                    "Get notified when a reply finishes while you are out of the app."),
                 notif
             ) { v ->
                 notif = v; Prefs.setNotifications(context, v)
-                try {
-                    if (v) ContextCompat.startForegroundService(
-                        context, Intent(context, KeepAliveService::class.java))
-                    else context.stopService(Intent(context, KeepAliveService::class.java))
-                } catch (_: Throwable) {}
             }
 
             Section(tr(context, "البيانات", "Data"))

@@ -122,7 +122,9 @@ fun ChatScreen(
     fun generate() {
         generating = true
         streamingText = ""
+        KeepAliveService.begin(context, Prefs.assistantName(context), "يكتب الرد...")
         genJob = scope.launch {
+            var completedReply: String? = null
             try {
                 val reply = brain.reply(
                     history = messages.toList(),
@@ -130,6 +132,7 @@ fun ChatScreen(
                     temperature = Prefs.temperature(context),
                     onChunk = { streamingText = it }
                 )
+                completedReply = reply
                 messages.add(Msg(fromMe = false, text = reply))
                 if (Prefs.ttsOn(context)) {
                     tts?.setSpeechRate(Prefs.ttsRate(context)); tts?.setPitch(Prefs.ttsPitch(context)); tts?.speak(reply.take(500), TextToSpeech.QUEUE_FLUSH, null, "reply")
@@ -141,6 +144,13 @@ fun ChatScreen(
                 generating = false
                 streamingText = null
                 sync()
+                KeepAliveService.end(context)
+                val r = completedReply
+                if (!r.isNullOrBlank() && !AppState.foreground &&
+                    Prefs.notifications(context)) {
+                    KeepAliveService.notifyReply(
+                        context, Prefs.assistantName(context), r, chat.id)
+                }
             }
         }
     }
