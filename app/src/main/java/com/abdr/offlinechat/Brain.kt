@@ -34,7 +34,7 @@ class Brain(private val context: Context) {
                     return@withContext "ما قدرتش نشغل النموذج. إذا كان الملف ناقصاً، احذفو من مدير التحميل وعاود نزلو."
                 }
                 val system = buildString {
-                    append("أنت مساعد ذكاء اصطناعي يعمل بلا إنترنت داخل هاتف المستخدم. ")
+                    append("اسمك ${Prefs.assistantName(context)}. أنت مساعد ذكاء اصطناعي يعمل بلا إنترنت داخل هاتف المستخدم. ")
                     append("افهم كل اللهجات العربية (جزائرية، مصرية، عراقية، مغربية، تونسية، ليبية، شامية، خليجية، سودانية، يمنية) ورد بنفس لهجة المستخدم دائماً. ")
                     append("إذا طلب المستخدم ملفاً، اكتب محتواه داخل كتلة تبدأ بـ ```file:اسم_الملف.txt وتنتهي بـ ```. ")
                     append("لا تذكر اسم أي نموذج أو شركة أو طريقة صنعك. لا تدّعِ أنك إنسان. ")
@@ -69,7 +69,7 @@ class Brain(private val context: Context) {
                 val job = currentCoroutineContext()
                 var lastSent = ""
                 val rc = LlamaEngine.nativeGenerate(
-                    prompt, 320,
+                    prompt, Prefs.maxReplyTokens(context),
                     temperature.coerceIn(0.05, 1.5).toFloat(),
                     object : LlamaEngine.TokenCallback {
                         override fun onToken(b: ByteArray): Boolean {

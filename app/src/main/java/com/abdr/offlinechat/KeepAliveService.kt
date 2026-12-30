@@ -20,7 +20,7 @@ class KeepAliveService : Service() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel("keepalive", "الدردشة بلا إنترنت", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel("keepalive", "الPocketMind", NotificationManager.IMPORTANCE_LOW)
         )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -28,8 +28,8 @@ class KeepAliveService : Service() {
         )
         val notif: Notification = NotificationCompat.Builder(this, "keepalive")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("دردشة بلا إنترنت")
-            .setContentText("التطبيق يخدم في الخلفية، النموذج جاهز")
+            .setContentTitle("PocketMind")
+            .setContentText("يخدم في الخلفية، النموذج جاهز")
             .setContentIntent(open)
             .setOngoing(true)
             .build()

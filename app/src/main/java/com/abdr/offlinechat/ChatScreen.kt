@@ -132,7 +132,7 @@ fun ChatScreen(
                 )
                 messages.add(Msg(fromMe = false, text = reply))
                 if (Prefs.ttsOn(context)) {
-                    tts?.speak(reply.take(500), TextToSpeech.QUEUE_FLUSH, null, "reply")
+                    tts?.setSpeechRate(Prefs.ttsRate(context)); tts?.setPitch(Prefs.ttsPitch(context)); tts?.speak(reply.take(500), TextToSpeech.QUEUE_FLUSH, null, "reply")
                 }
             } catch (_: CancellationException) {
                 val partial = streamingText.orEmpty()
@@ -184,13 +184,10 @@ fun ChatScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Paper2)
             }
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).background(Paper2),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.SmartToy, null, tint = Ink2) }
+            AssistantAvatar(42.dp, dark = false)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("المساعد", color = Paper2, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(Prefs.assistantName(context), color = Paper2, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
                     if (generating) "يكتب الآن..." else "بلا إنترنت",
                     color = Color(0xFFCCCCCC), fontSize = 13.sp
@@ -198,7 +195,7 @@ fun ChatScreen(
             }
             IconButton(onClick = {
                 shareText(context, messages.joinToString("\n\n") {
-                    (if (it.fromMe) "أنا: " else "المساعد: ") + it.text
+                    (if (it.fromMe) "أنا: " else Prefs.assistantName(context) + ": ") + it.text
                 })
             }) { Icon(Icons.Default.Share, "تصدير/مشاركة", tint = Paper2) }
             IconButton(onClick = onDownloads) {
@@ -216,7 +213,7 @@ fun ChatScreen(
                 MessageBubble(
                     msg = msg,
                     onCopy = { copyText(context, msg.text) },
-                    onSpeak = { tts?.speak(msg.text.take(500), TextToSpeech.QUEUE_FLUSH, null, "m") },
+                    onSpeak = { tts?.setSpeechRate(Prefs.ttsRate(context)); tts?.setPitch(Prefs.ttsPitch(context)); tts?.speak(msg.text.take(500), TextToSpeech.QUEUE_FLUSH, null, "m") },
                     onRegenerate = if (!msg.fromMe && !generating) ({
                         val idx = messages.indexOf(msg)
                         while (messages.size > idx) messages.removeAt(messages.lastIndex)
@@ -264,13 +261,13 @@ fun ChatScreen(
                     containerColor = Ink2, contentColor = Paper2,
                     modifier = Modifier.size(52.dp)
                 ) { Icon(Icons.Default.Stop, "إيقاف") }
-            } else if (input.isBlank()) {
+            } else if (input.isBlank() && Prefs.voiceInput(context)) {
                 FloatingActionButton(
                     onClick = {
                         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-DZ")
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Prefs.uiLang(context) == "en") "en-US" else "ar-DZ")
                             putExtra(RecognizerIntent.EXTRA_PROMPT, "تكلم...")
                         }
                         try { sttLauncher.launch(i) } catch (_: Throwable) {
@@ -378,7 +375,7 @@ private fun MessageBubble(
                             color = if (msg.fromMe) Paper2 else Ink2)
                     }
                 } else {
-                    Text(part.trim(), fontSize = 16.sp,
+                    Text(part.trim(), fontSize = (16 * Prefs.fontScale(LocalContext.current)).sp,
                         color = if (msg.fromMe) Paper2 else Ink2)
                 }
             }

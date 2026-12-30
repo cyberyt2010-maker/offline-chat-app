@@ -70,7 +70,7 @@ private val TheirBubble = Color(0xFFFFFFFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
+        if (Prefs.notifications(this)) try {
             ContextCompat.startForegroundService(this, Intent(this, KeepAliveService::class.java))
         } catch (_: Throwable) {}
         setContent {
@@ -172,7 +172,22 @@ private fun App() {
                 }
             }
             Screen.DOWNLOADS -> DownloadsScreen(onBack = { screen = Screen.CHATS })
-            Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.CHATS })
+            Screen.SETTINGS -> SettingsScreen(
+                onBack = { screen = Screen.CHATS },
+                onDownloads = { screen = Screen.DOWNLOADS },
+                onClearChats = { chats.clear(); persist() },
+                onExportData = {
+                    val text = chats.joinToString("\n\n===\n\n") { c ->
+                        c.title + "\n" + c.messages.joinToString("\n") {
+                            (if (it.fromMe) "أنا: " else Prefs.assistantName(context) + ": ") + it.text
+                        }
+                    }
+                    val i = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    context.startActivity(Intent.createChooser(i, "تصدير المحادثات"))
+                }
+            )
         }
     }
 }
@@ -201,7 +216,7 @@ private fun ChatListScreen(
             Modifier.fillMaxWidth().background(Ink).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("دردشة بلا إنترنت", color = Paper, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text("PocketMind", color = Paper, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f))
             IconButton(onClick = onDownloads) {
                 Icon(Icons.Default.Download, "مدير التحميل", tint = Paper)
@@ -236,12 +251,7 @@ private fun ChatListScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            Modifier.size(50.dp).clip(CircleShape).background(Ink),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.SmartToy, null, tint = Paper)
-                        }
+                        AssistantAvatar(50.dp, dark = true)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(chat.title, fontWeight = FontWeight.Bold, fontSize = 16.sp,
