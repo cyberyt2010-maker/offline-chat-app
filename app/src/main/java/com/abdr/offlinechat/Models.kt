@@ -31,14 +31,14 @@ object ModelCatalog {
         ModelInfo(
             id = "light",
             nameAr = "النموذج الخفيف",
-            sizeLabel = "491 MB",
-            expectedBytes = 491400032L,
-            url = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            sizeLabel = "806 MB",
+            expectedBytes = 806058240L,
+            url = "https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf",
             fileName = "core_light.gguf",
             sha256 = null,
             featuresAr = "الأسرع والأخف. يجاوب على الأسئلة البسيطة، يلخص، يترجم جمل قصيرة، ويكتب نصوص قصيرة. العربية واللهجات عنده محدودة وقد يغلط، فهو للاستعمال اليومي الخفيف.",
             phoneAr = "يخدم على أي هاتف، حتى الضعيف والقديم. هذا هو الاختيار المناسب للبداية.",
-            template = "chatml"
+            template = "gemma"
         ),
         ModelInfo(
             id = "balanced",
