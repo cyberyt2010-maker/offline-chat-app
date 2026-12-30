@@ -37,8 +37,7 @@ static void free_all() {
 static int try_load(const std::string &p, bool use_mmap, int n_ctx, int n_batch) {
     free_all();
     llama_model_params mp = llama_model_default_params();
-    mp.use_mmap = use_mmap;
-    mp.use_mlock = false;
+    mp.load_mode = use_mmap ? LLAMA_LOAD_MODE_MMAP : LLAMA_LOAD_MODE_NONE;
     g_model = llama_model_load_from_file(p.c_str(), mp);
     if (!g_model) return 1;
     llama_context_params cp = llama_context_default_params();
