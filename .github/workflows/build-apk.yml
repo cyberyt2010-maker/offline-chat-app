@@ -35,14 +35,14 @@ jobs:
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/masoud.jks"
           echo "MASOUD_KEYSTORE_PATH=$RUNNER_TEMP/masoud.jks" >> "$GITHUB_ENV"
 
-      - name: Build debug APK
+      - name: Build release APK
         env:
           MASOUD_KEYSTORE_PASS: ${{ secrets.MASOUD_KEYSTORE_PASS }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: OfflineChat-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

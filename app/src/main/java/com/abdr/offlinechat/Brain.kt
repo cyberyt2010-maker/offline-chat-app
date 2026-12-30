@@ -41,13 +41,13 @@ class Brain(private val context: Context) {
                     append("لا تذكر اسم أي نموذج أو شركة أو طريقة صنعك. لا تدّعِ أنك إنسان. ")
                     if (persona.isNotBlank()) append(persona)
                 }
-                val recent = history.takeLast(8)
+                val recent = history.takeLast(6)
                 val prompt = if (info.template == "chatml") {
                     buildString {
                         append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
                         for (msg in recent) {
                             append(if (msg.fromMe) "<|im_start|>user\n" else "<|im_start|>assistant\n")
-                            append(msg.text.take(1200)).append("<|im_end|>\n")
+                            append(msg.text.take(700)).append("<|im_end|>\n")
                         }
                         append("<|im_start|>assistant\n")
                     }
@@ -57,10 +57,10 @@ class Brain(private val context: Context) {
                         for ((i, msg) in recent.withIndex()) {
                             if (msg.fromMe) {
                                 if (i > 0) append("<start_of_turn>user\n")
-                                append(msg.text.take(1200)).append("<end_of_turn>\n")
+                                append(msg.text.take(700)).append("<end_of_turn>\n")
                             } else {
                                 append("<start_of_turn>model\n")
-                                append(msg.text.take(1200)).append("<end_of_turn>\n")
+                                append(msg.text.take(700)).append("<end_of_turn>\n")
                             }
                         }
                         append("<start_of_turn>model\n")
@@ -70,7 +70,7 @@ class Brain(private val context: Context) {
                 val job = currentCoroutineContext()
                 var lastSent = ""
                 val rc = LlamaEngine.nativeGenerate(
-                    prompt, Prefs.maxReplyTokens(context),
+                    prompt, Prefs.maxReplyTokens(context).coerceIn(32, 256),
                     temperature.coerceIn(0.05, 1.5).toFloat(),
                     object : LlamaEngine.TokenCallback {
                         override fun onToken(b: ByteArray): Boolean {
@@ -91,7 +91,8 @@ class Brain(private val context: Context) {
                     .removeSuffix("<|im_end|>").removeSuffix("<end_of_turn>").trim()
                 when {
                     out.isNotBlank() -> out
-                    rc < 0 -> "صرا مشكل في تشغيل النموذج. عاود المحاولة، ولا احذف النموذج وعاود نزلو من مدير التحميل."
+                    rc == -3 -> "النموذج تحمّل بصح فشل في قراءة الرسالة (رمز -3). عاود المحاولة برسالة قصيرة."
+                    rc < 0 -> "صرا مشكل في تشغيل النموذج (رمز $rc). عاود المحاولة، ولا احذف النموذج وعاود نزلو من مدير التحميل."
                     else -> "ما لقيتش واش نقول. عاود قولي بصيغة أخرى."
                 }
             } catch (e: CancellationException) {

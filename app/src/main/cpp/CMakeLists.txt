@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(llama_jni)
+set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+add_compile_options(-O3)
 
 # llama.cpp يُستنسخ في CI داخل cpp/llama.cpp (commit مثبت)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)

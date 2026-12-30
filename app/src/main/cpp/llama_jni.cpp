@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <android/log.h>
 #include "llama.h"
 
@@ -28,8 +29,9 @@ Java_com_abdr_offlinechat_LlamaEngine_nativeLoad(JNIEnv *env, jobject, jstring j
     g_model = llama_model_load_from_file(p.c_str(), mp);
     if (!g_model) { LOGE("model load failed: %s", p.c_str()); return JNI_FALSE; }
     llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = 1024;
-    cp.n_batch = 256;
+    cp.n_ctx = 768;
+    cp.n_batch = 512;
+    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     cp.n_threads = 4;
     cp.n_threads_batch = 4;
     g_ctx = llama_init_from_model(g_model, cp);
@@ -64,12 +66,15 @@ Java_com_abdr_offlinechat_LlamaEngine_nativeGenerate(
     }
     tokens.resize(n);
     // قصّ من اليسار إذا تجاوز السياق (نخلي آخر 700 توكن للـ prompt)
-    const int max_prompt = 700;
+    const int max_prompt = 448;
     if ((int)tokens.size() > max_prompt)
         tokens.erase(tokens.begin(), tokens.begin() + (tokens.size() - max_prompt));
 
-    llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t)tokens.size());
-    if (llama_decode(g_ctx, batch) != 0) return -3;
+    for (size_t off = 0; off < tokens.size(); off += 128) {
+        int chunk = (int)std::min<size_t>(128, tokens.size() - off);
+        llama_batch batch = llama_batch_get_one(tokens.data() + off, chunk);
+        if (llama_decode(g_ctx, batch) != 0) return -3;
+    }
 
     llama_sampler_chain_params sp = llama_sampler_chain_default_params();
     llama_sampler *smpl = llama_sampler_chain_init(sp);
