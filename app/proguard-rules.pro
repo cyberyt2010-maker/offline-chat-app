@@ -1,0 +1,2 @@
+-keep class com.abdr.offlinechat.LlamaEngine { *; }
+-keep class com.abdr.offlinechat.LlamaEngine$TokenCallback { *; }

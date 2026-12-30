@@ -34,6 +34,9 @@ android {
             }
         }
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (!System.getenv("MASOUD_KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("stable")
             }

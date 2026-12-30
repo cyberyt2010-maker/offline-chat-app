@@ -105,7 +105,11 @@ private fun App() {
     var screen by remember {
         mutableStateOf(if (MainActivity.openChatId != null) Screen.CHAT else Screen.CHATS)
     }
-    val chats = remember { mutableStateListOf<Chat>().apply { addAll(Store.load(context)) } }
+    val chats = remember { mutableStateListOf<Chat>() }
+    LaunchedEffect(Unit) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.load(context) }
+        if (chats.isEmpty()) chats.addAll(loaded)
+    }
     var currentId by remember { mutableStateOf(MainActivity.openChatId) }
     LaunchedEffect(MainActivity.openChatId) {
         MainActivity.openChatId?.let { currentId = it; screen = Screen.CHAT }
