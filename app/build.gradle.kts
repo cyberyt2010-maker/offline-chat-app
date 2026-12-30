@@ -12,8 +12,8 @@ android {
         applicationId = "com.abdr.offlinechat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     signingConfigs {
@@ -40,6 +40,16 @@ android {
         }
     }
 
+    ndkVersion = "27.2.12479018"
+    defaultConfig {
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -60,5 +70,4 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
 }

@@ -22,7 +22,8 @@ data class ModelInfo(
     val fileName: String,
     val sha256: String?,
     val featuresAr: String,
-    val phoneAr: String
+    val phoneAr: String,
+    val template: String // gemma | chatml
 )
 
 object ModelCatalog {
@@ -30,35 +31,38 @@ object ModelCatalog {
         ModelInfo(
             id = "light",
             nameAr = "النموذج الخفيف",
-            sizeLabel = "584 MB",
-            expectedBytes = 584417280L,
-            url = "https://huggingface.co/lotapa/gemma3-1b-it-int4.litertlm/resolve/main/gemma3-1b-it-int4.litertlm",
-            fileName = "core_light.litertlm",
-            sha256 = "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be",
+            sizeLabel = "491 MB",
+            expectedBytes = 491400032L,
+            url = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            fileName = "core_light.gguf",
+            sha256 = null,
             featuresAr = "الأسرع والأخف. يجاوب على الأسئلة البسيطة، يلخص، يترجم جمل قصيرة، ويكتب نصوص قصيرة. العربية واللهجات عنده محدودة وقد يغلط، فهو للاستعمال اليومي الخفيف.",
-            phoneAr = "يخدم على الهواتف الضعيفة (2GB RAM). هذا هو الاختيار المناسب لهاتفك."
+            phoneAr = "يخدم على أي هاتف، حتى الضعيف والقديم. هذا هو الاختيار المناسب للبداية.",
+            template = "chatml"
         ),
         ModelInfo(
             id = "balanced",
             nameAr = "النموذج المتوسط",
-            sizeLabel = "2.48 GB",
-            expectedBytes = 2481831936L,
-            url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
-            fileName = "core_balanced.litertlm",
+            sizeLabel = "2.10 GB",
+            expectedBytes = 2104932768L,
+            url = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+            fileName = "core_balanced.gguf",
             sha256 = null,
-            featuresAr = "توازن بين القوة والسرعة. عربية ولهجات أحسن، فهم أعمق للملفات الطويلة، كتابة وبرمجة متوسطة، وردود أطول وأدق من الخفيف.",
-            phoneAr = "يحتاج هاتفاً متوسطاً (4GB RAM أو أكثر) ومساحة فارغة كبيرة."
+            featuresAr = "توازن بين القوة والسرعة. عربية ولهجات أحسن بكثير، فهم أعمق للملفات، كتابة وبرمجة متوسطة، وردود أطول وأدق من الخفيف.",
+            phoneAr = "أثقل على الذاكرة والتخزين، بصح التطبيق يحاول يشغلو في كل الأحوال.",
+            template = "chatml"
         ),
         ModelInfo(
             id = "strong",
             nameAr = "النموذج القوي",
-            sizeLabel = "3.49 GB",
-            expectedBytes = 3486040064L,
-            url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
-            fileName = "core_strong.litertlm",
+            sizeLabel = "2.49 GB",
+            expectedBytes = 2489757856L,
+            url = "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
+            fileName = "core_strong.gguf",
             sha256 = null,
-            featuresAr = "الأقوى والأذكى: أحسن فهم للهجات والعربية، تحليل ملفات، برمجة، كتابة طويلة، واستنتاج. ردوده الأقرب لتطبيقات الدردشة الكبيرة.",
-            phoneAr = "يحتاج هاتفاً قوياً (6GB RAM أو أكثر). على هاتف ضعيف قد يغلق التطبيق."
+            featuresAr = "الأقوى والأذكى: أحسن فهم للهجات والعربية، تحليل ملفات، برمجة، كتابة طويلة، واستنتاج. ردوده الأقرب لتطبيقات الدردشة الكبيرة، بصح أبطأ.",
+            phoneAr = "الأثقل حجماً وذاكرة، والتطبيق يحاول يشغلو في كل الأحوال.",
+            template = "gemma"
         )
     )
     fun byId(id: String) = models.firstOrNull { it.id == id }
@@ -99,10 +103,10 @@ object DownloadManager {
             .edit().putString("active_model", id).apply()
     }
 
-    fun activeModelFile(context: Context): File? {
+    fun activeModel(context: Context): Pair<ModelInfo, File>? {
         val active = activeId(context)
         val ordered = ModelCatalog.models.sortedByDescending { it.id == active }
-        for (m in ordered) if (isComplete(context, m)) return fileFor(context, m)
+        for (m in ordered) if (isComplete(context, m)) return m to fileFor(context, m)
         return null
     }
 

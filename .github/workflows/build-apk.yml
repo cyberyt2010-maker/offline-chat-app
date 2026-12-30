@@ -21,7 +21,12 @@ jobs:
       - name: Install Android 35
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Clone llama.cpp (pinned)
+        run: |
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp app/src/main/cpp/llama.cpp
+          git -C app/src/main/cpp/llama.cpp checkout 2bbde6cd123cb9e344cb7fe4f58746c7f28a204d
 
       - name: Restore signing key
         env:

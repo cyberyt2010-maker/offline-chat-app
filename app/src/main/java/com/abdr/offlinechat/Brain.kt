@@ -1,12 +1,6 @@
 package com.abdr.offlinechat
 
 import android.content.Context
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -14,12 +8,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
-// تشغيل النموذج محلياً: بلا حارس ذاكرة، يحاول دائماً بأخف إعدادات
+// تشغيل النموذج محلياً بمحرك llama.cpp (يخدم 32-bit و64-bit):
+// بلا حارس ذاكرة، يحاول دائماً بأخف إعدادات
 class Brain(private val context: Context) {
-    private var engine: Engine? = null
-    private var loadedPath: String? = null
     private val mutex = Mutex()
+    @Volatile private var stopRequested = false
+
+    fun stop() { stopRequested = true }
 
     suspend fun reply(
         history: List<Msg>,
@@ -27,21 +24,14 @@ class Brain(private val context: Context) {
         temperature: Double,
         onChunk: (String) -> Unit
     ): String = mutex.withLock {
-        val model = DownloadManager.activeModelFile(context)
+        stopRequested = false
+        val active = DownloadManager.activeModel(context)
             ?: return@withLock "ما نزل حتى نموذج بعد. ادخل لمدير التحميل من فوق، نزل النموذج الخفيف، وبعدها نهدر معاك بلا إنترنت."
+        val (info, model) = active
         withContext(Dispatchers.Default) {
             try {
-                if (engine == null || loadedPath != model.absolutePath) {
-                    try { engine?.close() } catch (_: Throwable) {}
-                    engine = Engine(
-                        EngineConfig(
-                            modelPath = model.absolutePath,
-                            backend = Backend.CPU(),
-                            maxNumTokens = 512,
-                            cacheDir = context.cacheDir.path
-                        )
-                    ).also { it.initialize() }
-                    loadedPath = model.absolutePath
+                if (!LlamaEngine.nativeLoad(model.absolutePath)) {
+                    return@withContext "ما قدرتش نشغل النموذج. إذا كان الملف ناقصاً، احذفو من مدير التحميل وعاود نزلو."
                 }
                 val system = buildString {
                     append("أنت مساعد ذكاء اصطناعي يعمل بلا إنترنت داخل هاتف المستخدم. ")
@@ -50,41 +40,63 @@ class Brain(private val context: Context) {
                     append("لا تذكر اسم أي نموذج أو شركة أو طريقة صنعك. لا تدّعِ أنك إنسان. ")
                     if (persona.isNotBlank()) append(persona)
                 }
-                val config = ConversationConfig(
-                    systemInstruction = Contents.of(system),
-                    samplerConfig = SamplerConfig(
-                        topK = 40, topP = 0.95,
-                        temperature = temperature.coerceIn(0.0, 1.5)
-                    )
-                )
-                // سياق آخر الرسائل داخل نفس الطلب (يسمح بالتعديل وإعادة التوليد)
-                val prompt = buildString {
-                    val recent = history.takeLast(8)
-                    for ((i, msg) in recent.withIndex()) {
-                        if (i == recent.lastIndex && msg.fromMe) {
-                            append(msg.text)
-                        } else {
-                            append(if (msg.fromMe) "المستخدم: " else "المساعد: ")
-                            append(msg.text.take(600)).append("\n")
+                val recent = history.takeLast(8)
+                val prompt = if (info.template == "chatml") {
+                    buildString {
+                        append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
+                        for (msg in recent) {
+                            append(if (msg.fromMe) "<|im_start|>user\n" else "<|im_start|>assistant\n")
+                            append(msg.text.take(1200)).append("<|im_end|>\n")
+                        }
+                        append("<|im_start|>assistant\n")
+                    }
+                } else {
+                    buildString {
+                        append("<start_of_turn>user\n").append(system).append("\n\n")
+                        for ((i, msg) in recent.withIndex()) {
+                            if (msg.fromMe) {
+                                if (i > 0) append("<start_of_turn>user\n")
+                                append(msg.text.take(1200)).append("<end_of_turn>\n")
+                            } else {
+                                append("<start_of_turn>model\n")
+                                append(msg.text.take(1200)).append("<end_of_turn>\n")
+                            }
+                        }
+                        append("<start_of_turn>model\n")
+                    }
+                }
+                val bytes = ByteArrayOutputStream()
+                val job = currentCoroutineContext()
+                var lastSent = ""
+                val rc = LlamaEngine.nativeGenerate(
+                    prompt, 320,
+                    temperature.coerceIn(0.05, 1.5).toFloat(),
+                    object : LlamaEngine.TokenCallback {
+                        override fun onToken(b: ByteArray): Boolean {
+                            if (stopRequested) return false
+                            bytes.write(b)
+                            val text = String(bytes.toByteArray(), Charsets.UTF_8)
+                            if (text != lastSent && !text.endsWith("�")) {
+                                lastSent = text
+                                // onChunk تُستدعى من خيط الخلفية؛ الواجهة تحدّث الحالة بأمان
+                                onChunk(text)
+                            }
+                            return job.isActive
                         }
                     }
+                )
+                job.ensureActive()
+                val out = String(bytes.toByteArray(), Charsets.UTF_8).trim()
+                    .removeSuffix("<|im_end|>").removeSuffix("<end_of_turn>").trim()
+                when {
+                    out.isNotBlank() -> out
+                    rc < 0 -> "صرا مشكل في تشغيل النموذج. عاود المحاولة، ولا احذف النموذج وعاود نزلو من مدير التحميل."
+                    else -> "ما لقيتش واش نقول. عاود قولي بصيغة أخرى."
                 }
-                val sb = StringBuilder()
-                engine!!.createConversation(config).use { conversation ->
-                    conversation.sendMessageAsync(prompt).collect { chunk ->
-                        currentCoroutineContext().ensureActive()
-                        val t = chunk.toString()
-                        sb.append(t)
-                        withContext(Dispatchers.Main) { onChunk(sb.toString()) }
-                    }
-                }
-                sb.toString().trim().ifBlank { "ما لقيتش واش نقول. عاود قولي بصيغة أخرى." }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                try { engine?.close() } catch (_: Throwable) {}
-                engine = null; loadedPath = null
-                "صرا مشكل في تشغيل النموذج على هاد الهاتف: ${e.message ?: e.javaClass.simpleName}. سكر التطبيقات الثقيلة وعاود، ولا جرب النموذج الخفيف."
+                "صرا مشكل في تشغيل النموذج على هاد الهاتف: ${e.message ?: e.javaClass.simpleName}. عاود المحاولة."
             }
         }
     }
