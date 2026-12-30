@@ -1,2 +1,4 @@
 -keep class com.abdr.offlinechat.LlamaEngine { *; }
 -keep class com.abdr.offlinechat.LlamaEngine$TokenCallback { *; }
+-keep class * implements com.abdr.offlinechat.LlamaEngine$TokenCallback { *; }
+-keepclasseswithmembernames class * { native <methods>; }

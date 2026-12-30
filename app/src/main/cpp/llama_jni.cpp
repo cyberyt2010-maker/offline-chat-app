@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cstdio>
 #include <android/log.h>
 #include "llama.h"
 
@@ -10,6 +11,22 @@
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static std::string g_path;
+static std::string g_last_error;
+
+// التقاط آخر سطور خطأ من llama.cpp لعرضها في التطبيق بدل رسالة عامة
+static void log_cb(enum ggml_log_level level, const char *text, void *) {
+    if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
+        std::string line(text ? text : "");
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        if (!line.empty()) {
+            g_last_error += line;
+            g_last_error += " | ";
+            if (g_last_error.size() > 600)
+                g_last_error = g_last_error.substr(g_last_error.size() - 600);
+        }
+        __android_log_print(ANDROID_LOG_ERROR, "llama_jni", "%s", text ? text : "");
+    }
+}
 
 static void free_all() {
     if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
@@ -17,27 +34,55 @@ static void free_all() {
     g_path.clear();
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_abdr_offlinechat_LlamaEngine_nativeLoad(JNIEnv *env, jobject, jstring jpath) {
-    const char *path = env->GetStringUTFChars(jpath, nullptr);
-    std::string p(path);
-    env->ReleaseStringUTFChars(jpath, path);
-    if (g_model && g_ctx && g_path == p) return JNI_TRUE;
+static int try_load(const std::string &p, bool use_mmap, int n_ctx, int n_batch) {
     free_all();
-    llama_backend_init();
     llama_model_params mp = llama_model_default_params();
+    mp.use_mmap = use_mmap;
+    mp.use_mlock = false;
     g_model = llama_model_load_from_file(p.c_str(), mp);
-    if (!g_model) { LOGE("model load failed: %s", p.c_str()); return JNI_FALSE; }
+    if (!g_model) return 1;
     llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = 768;
-    cp.n_batch = 512;
+    cp.n_ctx = n_ctx;
+    cp.n_batch = n_batch;
+    cp.n_ubatch = n_batch;
     cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     cp.n_threads = 4;
     cp.n_threads_batch = 4;
     g_ctx = llama_init_from_model(g_model, cp);
-    if (!g_ctx) { LOGE("context init failed"); free_all(); return JNI_FALSE; }
+    if (!g_ctx) { free_all(); return 2; }
     g_path = p;
-    return JNI_TRUE;
+    return 0;
+}
+
+// 0 نجاح، 1 فشل ملف النموذج، 2 فشل السياق في كل المحاولات
+extern "C" JNIEXPORT jint JNICALL
+Java_com_abdr_offlinechat_LlamaEngine_nativeLoad(JNIEnv *env, jobject, jstring jpath) {
+    const char *path = env->GetStringUTFChars(jpath, nullptr);
+    std::string p(path);
+    env->ReleaseStringUTFChars(jpath, path);
+    if (g_model && g_ctx && g_path == p) return 0;
+    g_last_error.clear();
+    llama_log_set(log_cb, nullptr);
+    llama_backend_init();
+    // ملف موجود فعلاً؟
+    FILE *f = fopen(p.c_str(), "rb");
+    if (!f) { g_last_error = "الملف ما يتفتحش: " + p; return 1; }
+    fclose(f);
+    // سلّم محاولات: دفعات صغيرة أولاً (ذاكرة سياق أقل على 32-bit/2GB)،
+    // ثم سياق أصغر، ثم بلا mmap إذا فشل mmap
+    int rc = try_load(p, true, 768, 128);
+    if (rc == 0) return 0;
+    int rc2 = try_load(p, true, 512, 64);
+    if (rc2 == 0) return 0;
+    int rc3 = try_load(p, false, 512, 64);
+    if (rc3 == 0) return 0;
+    // إذا وصل أي محاولة لمرحلة السياق فالملف سليم والمشكل ذاكرة/سياق
+    return (rc == 2 || rc2 == 2 || rc3 == 2) ? 2 : 1;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_abdr_offlinechat_LlamaEngine_nativeLastError(JNIEnv *env, jobject) {
+    return env->NewStringUTF(g_last_error.c_str());
 }
 
 // callback: onToken(byte[]): Boolean  (false = توقف)

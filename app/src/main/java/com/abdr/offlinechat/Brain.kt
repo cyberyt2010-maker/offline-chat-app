@@ -31,8 +31,18 @@ class Brain(private val context: Context) {
         val (info, model) = active
         withContext(Dispatchers.Default) {
             try {
-                if (!LlamaEngine.nativeLoad(model.absolutePath)) {
-                    return@withContext "ما قدرتش نشغل النموذج. إذا كان الملف ناقصاً، احذفو من مدير التحميل وعاود نزلو."
+                val magic = ByteArray(4)
+                val magicOk = try {
+                    model.inputStream().use { it.read(magic) == 4 } &&
+                        String(magic, Charsets.US_ASCII) == "GGUF"
+                } catch (e: Throwable) { false }
+                if (!magicOk) {
+                    return@withContext "ملف النموذج تالف (مش GGUF، حجمو ${model.length() / 1048576}MB). احذفو من مدير التحميل وعاود نزلو."
+                }
+                val loadRc = LlamaEngine.nativeLoad(model.absolutePath)
+                if (loadRc != 0) {
+                    val detail = try { LlamaEngine.nativeLastError() } catch (e: Throwable) { "" }
+                    return@withContext "ما قدرتش نشغل النموذج (رمز $loadRc، الملف ${model.length() / 1048576}MB). $detail"
                 }
                 val system = buildString {
                     append("اسمك ${Prefs.assistantName(context)}. أنت مساعد ذكاء اصطناعي يعمل بلا إنترنت داخل هاتف المستخدم. ")

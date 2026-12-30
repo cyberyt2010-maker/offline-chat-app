@@ -6,7 +6,9 @@ object LlamaEngine {
 
     interface TokenCallback { fun onToken(bytes: ByteArray): Boolean }
 
-    external fun nativeLoad(path: String): Boolean
+    /** 0 = نجاح، 1 = فشل تحميل ملف النموذج، 2 = فشل إنشاء السياق */
+    external fun nativeLoad(path: String): Int
+    external fun nativeLastError(): String
     external fun nativeGenerate(
         prompt: String, maxTokens: Int, temperature: Float, callback: TokenCallback
     ): Int
