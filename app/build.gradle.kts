@@ -51,8 +51,8 @@ android {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
-            arguments += listOf("-DCMAKE_BUILD_TYPE=Release")
-            cppFlags += listOf("-O3")
+            arguments("-DCMAKE_BUILD_TYPE=Release")
+            cppFlags("-O3")
         }
     }
     buildFeatures { compose = true }
